@@ -1,0 +1,28 @@
+// Google Apps Script'e yapıştırın. Aşağıdaki şifreyi kendiniz değiştirin.
+const SIFRE = 'BURAYA-UZUN-BIR-SIFRE';
+
+function doPost(e) {
+  const out = o => ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
+  const lock = LockService.getScriptLock();
+  try {
+    lock.waitLock(20000);
+    const q = JSON.parse(e.postData.contents);
+    if (q.key !== SIFRE || SIFRE.indexOf('BURAYA') === 0) return out({ok: false, error: 'Şifre yanlış veya değiştirilmemiş'});
+    const it = DriveApp.getFoldersByName('Zeytin Yedek');
+    const dir = it.hasNext() ? it.next() : DriveApp.createFolder('Zeytin Yedek');
+    const find = n => { const f = dir.getFilesByName(n); return f.hasNext() ? f.next() : null; };
+    const son = find('son.json');
+    if (q.action === 'load') return son ? out({ok: true, data: son.getBlob().getDataAsString()}) : out({ok: false, error: 'Bulutta yedek yok'});
+    const eski = son ? son.getBlob().getDataAsString() : '';
+    if (!q.force && q.data.length < eski.length / 2) return out({ok: false, error: 'KUCUK'});
+    // Her gün, o günün ilk değişikliğinden önceki hali sakla
+    const gun = 'onceki-' + Utilities.formatDate(new Date(), 'Europe/Istanbul', 'yyyy-MM-dd') + '.json';
+    if (eski && !find(gun)) dir.createFile(gun, eski);
+    if (son) son.setContent(q.data); else dir.createFile('son.json', q.data);
+    return out({ok: true});
+  } catch (err) {
+    return out({ok: false, error: String(err)});
+  } finally {
+    lock.releaseLock();
+  }
+}
